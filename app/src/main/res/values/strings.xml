@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lumen Radio</string>
+    <string name="playback_channel">Playback</string>
+    <string name="playback_channel_desc">Live radio controls</string>
+</resources>
