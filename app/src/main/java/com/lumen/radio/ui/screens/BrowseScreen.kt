@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -67,7 +67,7 @@ fun BrowseScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(items, key = { it.name + it.code }) { item ->
+                    itemsIndexed(items, key = { index, item -> "$kind-$index-${item.name}-${item.code}" }) { _, item ->
                         BrowseCard(item) {
                             val value = if (kind == "country" && item.code.isNotBlank()) item.code else item.name
                             onOpen(kind, value, item.name)

@@ -109,7 +109,7 @@ class LibraryStore(context: Context) {
             .put("favorites", array(data.favorites))
             .put("history", array(data.history))
             .put("custom", array(data.custom))
-        file.writeText(root.toString())
+        runCatching { file.writeText(root.toString()) }
     }
 
     private fun stations(array: JSONArray?): List<Station> {

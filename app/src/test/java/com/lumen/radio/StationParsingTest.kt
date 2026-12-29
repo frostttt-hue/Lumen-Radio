@@ -50,6 +50,25 @@ class StationParsingTest {
     }
 
     @Test
+    fun ignoresJsonNullFavicon() {
+        val json = JSONObject(
+            """
+            {
+              "stationuuid": "abc",
+              "name": "Night Wave",
+              "url_resolved": "https://example.com/live.mp3",
+              "favicon": null,
+              "country": null
+            }
+            """.trimIndent(),
+        )
+        val station = Station.fromApi(json)
+        assertNotNull(station)
+        assertEquals("", station!!.favicon)
+        assertEquals("", station.country)
+    }
+
+    @Test
     fun equalizerCurveMatchesBandCount() {
         val gains = EqualizerPresets.gains("Bass", 5)
         assertEquals(5, gains.size)

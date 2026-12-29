@@ -1,11 +1,17 @@
 package com.lumen.radio.player
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.audiofx.Equalizer
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -15,10 +21,12 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.extractor.metadata.icy.IcyInfo
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.lumen.radio.LumenApp
 import com.lumen.radio.MainActivity
+import com.lumen.radio.R
 import com.lumen.radio.data.Station
 
 class RadioPlaybackService : MediaSessionService() {
@@ -51,6 +59,13 @@ class RadioPlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        enterForeground()
+        val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
+            .setChannelId(CHANNEL_ID)
+            .setChannelName(R.string.playback_channel)
+            .build()
+        notificationProvider.setSmallIcon(R.drawable.ic_stat_radio)
+        setMediaNotificationProvider(notificationProvider)
         val exo = ExoPlayer.Builder(this)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -80,15 +95,26 @@ class RadioPlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_PLAY -> playPending()
-            ACTION_TOGGLE -> toggle()
-            ACTION_NEXT -> skip(1)
-            ACTION_PREV -> skip(-1)
-            ACTION_STOP -> stopPlayback()
-            ACTION_SLEEP -> startSleep(intent.getIntExtra(EXTRA_MINUTES, 0))
-            ACTION_CANCEL_SLEEP -> cancelSleep(restoreVolume = true)
-            ACTION_EQUALIZER -> applyEqualizer(intent.getStringExtra(EXTRA_PRESET) ?: "Flat")
+        enterForeground()
+        try {
+            when (intent?.action) {
+                ACTION_PLAY -> playPending()
+                ACTION_TOGGLE -> toggle()
+                ACTION_NEXT -> skip(1)
+                ACTION_PREV -> skip(-1)
+                ACTION_STOP -> stopPlayback()
+                ACTION_SLEEP -> startSleep(intent.getIntExtra(EXTRA_MINUTES, 0))
+                ACTION_CANCEL_SLEEP -> cancelSleep(restoreVolume = true)
+                ACTION_EQUALIZER -> applyEqualizer(intent.getStringExtra(EXTRA_PRESET) ?: "Flat")
+            }
+        } catch (error: Exception) {
+            PlaybackHub.publish {
+                it.copy(
+                    isPlaying = false,
+                    isBuffering = false,
+                    error = "Playback stopped unexpectedly. Try another station.",
+                )
+            }
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -153,7 +179,7 @@ class RadioPlaybackService : MediaSessionService() {
             val id = mediaItem?.mediaId ?: return
             val station = PlaybackHub.state.value.queue.firstOrNull { it.id == id } ?: return
             PlaybackHub.publish { it.copy(station = station, title = "", artist = "", error = null) }
-            LumenApp.instance.library.rememberPlayed(station)
+            runCatching { LumenApp.instance.library.rememberPlayed(station) }
         }
     }
 
@@ -168,7 +194,7 @@ class RadioPlaybackService : MediaSessionService() {
         exo.setMediaItems(items, index, C.TIME_UNSET)
         exo.prepare()
         exo.play()
-        LumenApp.instance.library.rememberPlayed(station)
+        runCatching { LumenApp.instance.library.rememberPlayed(station) }
         PlaybackHub.publish {
             it.copy(station = station, queue = queue, isBuffering = true, error = null)
         }
@@ -191,7 +217,7 @@ class RadioPlaybackService : MediaSessionService() {
             exo.seekToDefaultPosition(next)
             exo.play()
             PlaybackHub.publish { it.copy(station = station, title = "", artist = "", error = null, isBuffering = true) }
-            LumenApp.instance.library.rememberPlayed(station)
+            runCatching { LumenApp.instance.library.rememberPlayed(station) }
         } else {
             PlaybackHub.requestPlay(station, queue)
             playPending()
@@ -252,6 +278,39 @@ class RadioPlaybackService : MediaSessionService() {
         }
     }
 
+    private fun enterForeground() {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.playback_channel),
+                    NotificationManager.IMPORTANCE_LOW,
+                ).apply { description = getString(R.string.playback_channel_desc) },
+            )
+        }
+        val launch = PendingIntent.getActivity(
+            this,
+            1,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_radio)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(getString(R.string.playback_channel_desc))
+            .setContentIntent(launch)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        } else {
+            0
+        }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+    }
+
     private fun Station.toMediaItem(): MediaItem {
         val metadata = MediaMetadata.Builder()
             .setTitle(name)
@@ -278,5 +337,7 @@ class RadioPlaybackService : MediaSessionService() {
         const val ACTION_EQUALIZER = "com.lumen.radio.EQUALIZER"
         const val EXTRA_MINUTES = "minutes"
         const val EXTRA_PRESET = "preset"
+        private const val CHANNEL_ID = "lumen_playback"
+        private const val NOTIFICATION_ID = DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID
     }
 }
