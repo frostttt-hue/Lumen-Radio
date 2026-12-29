@@ -42,6 +42,16 @@ class PlayerController(private val context: Context) {
         val intent = Intent(context, RadioPlaybackService::class.java).setAction(action)
         if (minutes != null) intent.putExtra(RadioPlaybackService.EXTRA_MINUTES, minutes)
         if (preset != null) intent.putExtra(RadioPlaybackService.EXTRA_PRESET, preset)
-        ContextCompat.startForegroundService(context, intent)
+        try {
+            ContextCompat.startForegroundService(context, intent)
+        } catch (error: RuntimeException) {
+            PlaybackHub.publish {
+                it.copy(
+                    isPlaying = false,
+                    isBuffering = false,
+                    error = "Playback could not start. Try again.",
+                )
+            }
+        }
     }
 }

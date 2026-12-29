@@ -95,7 +95,7 @@ class RadioBrowserClient(
             for (i in 0 until array.length()) {
                 val station = Station.fromApi(array.getJSONObject(i)) ?: continue
                 if (hideBroken && array.getJSONObject(i).optInt("lastcheckok", 1) == 0) continue
-                add(station)
+                if (none { it.id == station.id }) add(station)
             }
         }
     }

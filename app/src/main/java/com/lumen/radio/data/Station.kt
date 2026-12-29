@@ -62,17 +62,17 @@ data class Station(
                 id = id,
                 name = name,
                 streamUrl = stream,
-                homepage = json.optString("homepage"),
-                favicon = json.optString("favicon"),
-                tags = json.optString("tags")
+                homepage = json.text("homepage"),
+                favicon = json.text("favicon").takeIf { StreamUrl.isPlayable(it) }.orEmpty(),
+                tags = json.text("tags")
                     .split(',')
                     .map { it.trim() }
                     .filter { it.isNotEmpty() }
                     .take(8),
-                country = json.optString("country"),
-                countryCode = json.optString("countrycode"),
-                language = json.optString("language"),
-                codec = json.optString("codec"),
+                country = json.text("country"),
+                countryCode = json.text("countrycode"),
+                language = json.text("language"),
+                codec = json.text("codec"),
                 bitrate = json.optInt("bitrate"),
                 votes = json.optInt("votes"),
                 clicks = json.optInt("clickcount"),
@@ -120,4 +120,10 @@ object StreamUrl {
         val lower = value.lowercase()
         return lower.startsWith("https://") || lower.startsWith("http://")
     }
+}
+
+private fun JSONObject.text(key: String): String {
+    if (isNull(key)) return ""
+    val value = optString(key).trim()
+    return if (value.equals("null", ignoreCase = true)) "" else value
 }
